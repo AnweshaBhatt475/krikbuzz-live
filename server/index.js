@@ -2,9 +2,11 @@ import http from 'node:http';
 import { env } from './src/config/env.js';
 import { connectDB } from './src/config/db.js';
 import { createApp } from './src/app.js';
+import { startDemoSimulator } from './src/services/simulator.js';
 
 async function start() {
   await connectDB();
+  await startDemoSimulator();
   const app = createApp();
   const server = http.createServer(app);
 
