@@ -1,6 +1,8 @@
 import { EventEmitter } from 'node:events';
 import { Match } from '../models/Match.js';
 import { Ball } from '../models/Ball.js';
+import { Prediction } from '../models/Prediction.js';
+import { ChatMessage } from '../models/ChatMessage.js';
 import { calcRunRate, formatOvers, isLegalDelivery } from './scoring.js';
 
 export const matchEvents = new EventEmitter();
@@ -96,7 +98,11 @@ function pickRandomOutcome(override = {}) {
 async function cleanupOldCycles(matchId, currentCycle) {
   const minCycleToKeep = currentCycle - (CYCLES_TO_KEEP - 1);
   if (minCycleToKeep > 1) {
-    await Ball.deleteMany({ matchId, cycle: { $lt: minCycleToKeep } });
+    await Promise.all([
+      Ball.deleteMany({ matchId, cycle: { $lt: minCycleToKeep } }),
+      Prediction.deleteMany({ matchId, cycle: { $lt: minCycleToKeep } }),
+      ChatMessage.deleteMany({ matchId, cycle: { $lt: minCycleToKeep } }),
+    ]);
   }
 }
 

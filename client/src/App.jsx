@@ -1,122 +1,296 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiRequest, getWsUrl } from './api';
+import AuthBar from './components/AuthBar';
+import Scoreboard from './components/Scoreboard';
+import BallFeed from './components/BallFeed';
+import PredictionsPanel from './components/PredictionsPanel';
+import ChatPanel from './components/ChatPanel';
+import AskPanel from './components/AskPanel';
 
-function App() {
-  const [count, setCount] = useState(0)
+const MATCH_ID = 'demo';
+const TABS = [
+  { id: 'feed', label: 'Live Feed' },
+  { id: 'predict', label: 'Predict' },
+  { id: 'chat', label: 'Chat' },
+  { id: 'ask', label: 'Ask AI' },
+];
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+function loadStoredAuth() {
+  try {
+    const token = localStorage.getItem('krikbuzz_token') || '';
+    const rawUser = localStorage.getItem('krikbuzz_user');
+    const user = rawUser ? JSON.parse(rawUser) : null;
+    return { token, user };
+  } catch {
+    return { token: '', user: null };
+  }
 }
 
-export default App
+export default function App() {
+  const initialAuth = loadStoredAuth();
+  const [token, setToken] = useState(initialAuth.token);
+  const [user, setUser] = useState(initialAuth.user);
+
+  const [match, setMatch] = useState(null);
+  const [balls, setBalls] = useState([]);
+  const [predictions, setPredictions] = useState([]);
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [chatMessages, setChatMessages] = useState([]);
+
+  const [activeTab, setActiveTab] = useState('feed');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [wsStatus, setWsStatus] = useState('connecting');
+
+  const lastSeqRef = useRef(0);
+  const wsRef = useRef(null);
+  const reconnectTimerRef = useRef(null);
+  const retryCountRef = useRef(0);
+
+  function handleAuth(newToken, newUser) {
+    setToken(newToken);
+    setUser(newUser);
+    localStorage.setItem('krikbuzz_token', newToken);
+    localStorage.setItem('krikbuzz_user', JSON.stringify(newUser));
+  }
+
+  function handleLogout() {
+    setToken('');
+    setUser(null);
+    setPredictions([]);
+    localStorage.removeItem('krikbuzz_token');
+    localStorage.removeItem('krikbuzz_user');
+  }
+
+  const applyBallToMatch = useCallback((ball) => {
+    setMatch((prev) => {
+      if (!prev) return prev;
+      const inningsKey = ball.innings === 1 ? 'innings1' : 'innings2';
+      const nextTarget =
+        ball.innings === 1 && prev.currentInnings === 1
+          ? prev.scoreboard.target
+          : prev.scoreboard.target;
+      return {
+        ...prev,
+        currentCycle: ball.cycle,
+        currentInnings: ball.innings,
+        lastSeq: Math.max(prev.lastSeq || 0, ball.seq),
+        scoreboard: {
+          ...prev.scoreboard,
+          target: ball.innings === 2 && !nextTarget ? (prev.scoreboard.innings1?.runs || 0) + 1 : nextTarget,
+          [inningsKey]: {
+            ...prev.scoreboard[inningsKey],
+            runs: ball.totalRuns,
+            wickets: ball.totalWickets,
+            legalBalls: ball.legalBalls,
+            overs: ball.overs,
+            runRate: ball.runRate,
+          },
+        },
+      };
+    });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadInitial() {
+      setLoading(true);
+      setError('');
+      try {
+        const [matchesRes, ballsRes, lbRes, chatRes] = await Promise.all([
+          apiRequest('/api/matches'),
+          apiRequest(`/api/matches/${MATCH_ID}/balls?since=0`),
+          apiRequest(`/api/matches/${MATCH_ID}/leaderboard`),
+          apiRequest(`/api/matches/${MATCH_ID}/chat`),
+        ]);
+
+        if (cancelled) return;
+
+        const demo = (matchesRes.matches || []).find((m) => m.matchId === MATCH_ID) || null;
+        setMatch(demo);
+
+        const initialBalls = ballsRes.balls || [];
+        setBalls(initialBalls.slice(-60));
+        const maxSeq = initialBalls.reduce((max, b) => Math.max(max, b.seq), demo?.lastSeq || 0);
+        lastSeqRef.current = maxSeq;
+
+        setLeaderboard(lbRes.leaderboard || []);
+        setChatMessages(chatRes.messages || []);
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadInitial();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    apiRequest(`/api/matches/${MATCH_ID}/predictions`, { token })
+      .then((data) => {
+        if (!cancelled) setPredictions(data.predictions || []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  useEffect(() => {
+    if (loading) return;
+    let unmounted = false;
+
+    function connect() {
+      if (unmounted) return;
+      setWsStatus('connecting');
+      const ws = new WebSocket(getWsUrl(MATCH_ID, lastSeqRef.current));
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (unmounted) return;
+        retryCountRef.current = 0;
+        setWsStatus('open');
+      };
+
+      ws.onmessage = (event) => {
+        let msg;
+        try {
+          msg = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+
+        if (msg.type === 'ball') {
+          if (msg.seq > lastSeqRef.current) {
+            lastSeqRef.current = msg.seq;
+          }
+          setBalls((prev) => {
+            if (prev.some((b) => b.seq === msg.seq)) return prev;
+            const next = [...prev, msg];
+            return next.slice(-60);
+          });
+          applyBallToMatch(msg);
+        } else if (msg.type === 'commentary') {
+          setBalls((prev) =>
+            prev.map((b) => (b.seq === msg.seq ? { ...b, commentary: msg.commentary } : b))
+          );
+        } else if (msg.type === 'leaderboard') {
+          setLeaderboard(msg.leaderboard || []);
+          if (token) {
+            apiRequest(`/api/matches/${MATCH_ID}/predictions`, { token })
+              .then((data) => setPredictions(data.predictions || []))
+              .catch(() => {});
+          }
+        } else if (msg.type === 'chat' && msg.message) {
+          setChatMessages((prev) => {
+            if (prev.some((m) => m.id === msg.message.id)) return prev;
+            return [...prev, msg.message].slice(-50);
+          });
+        }
+      };
+
+      ws.onclose = () => {
+        if (unmounted) return;
+        setWsStatus('reconnecting');
+        const delay = Math.min(10000, 1000 * 2 ** retryCountRef.current);
+        retryCountRef.current += 1;
+        reconnectTimerRef.current = setTimeout(connect, delay);
+      };
+
+      ws.onerror = () => {
+        ws.close();
+      };
+    }
+
+    connect();
+
+    return () => {
+      unmounted = true;
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+      }
+      if (wsRef.current) {
+        wsRef.current.close();
+      }
+    };
+  }, [loading, applyBallToMatch, token]);
+
+  function handleTabKeyDown(e, index) {
+    if (e.key === 'ArrowRight') {
+      const next = TABS[(index + 1) % TABS.length];
+      setActiveTab(next.id);
+    } else if (e.key === 'ArrowLeft') {
+      const prev = TABS[(index - 1 + TABS.length) % TABS.length];
+      setActiveTab(prev.id);
+    }
+  }
+
+  return (
+    <div className="app-shell">
+      <header className="app-header">
+        <div className="brand">
+          <span className="brand-dot" aria-hidden="true" />
+          <h1>Krikbuzz Live</h1>
+        </div>
+        <AuthBar user={user} onAuth={handleAuth} onLogout={handleLogout} />
+      </header>
+
+      <main className="main-content">
+        <Scoreboard match={match} wsStatus={wsStatus} loading={loading} />
+
+        <nav className="tab-bar" role="tablist" aria-label="Match sections">
+          {TABS.map((tab, idx) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              id={`tab-${tab.id}`}
+              aria-selected={activeTab === tab.id}
+              aria-controls={`panel-${tab.id}`}
+              className={`tab-btn ${activeTab === tab.id ? 'active' : ''}`}
+              onClick={() => setActiveTab(tab.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, idx)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </nav>
+
+        <div
+          id={`panel-${activeTab}`}
+          role="tabpanel"
+          aria-labelledby={`tab-${activeTab}`}
+          className="tab-panel"
+        >
+          {activeTab === 'feed' && <BallFeed balls={balls} loading={loading} error={error} />}
+          {activeTab === 'predict' && (
+            <PredictionsPanel
+              matchId={MATCH_ID}
+              match={match}
+              balls={balls}
+              token={token}
+              predictions={predictions}
+              leaderboard={leaderboard}
+              onPredictionCreated={(pred) => setPredictions((prev) => [pred, ...prev])}
+            />
+          )}
+          {activeTab === 'chat' && (
+            <ChatPanel matchId={MATCH_ID} token={token} messages={chatMessages} loading={loading} />
+          )}
+          {activeTab === 'ask' && <AskPanel matchId={MATCH_ID} />}
+        </div>
+      </main>
+    </div>
+  );
+}
