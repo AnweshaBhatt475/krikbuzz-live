@@ -20,8 +20,19 @@ router.get('/:id', async (req, res) => {
 });
 
 router.get('/:id/balls', async (req, res) => {
-  const since = Number(req.query.since);
-  const sinceSeq = Number.isFinite(since) && since >= 0 ? since : 0;
+  const exists = await Match.exists({ matchId: req.params.id });
+  if (!exists) {
+    return res.status(404).json({ error: 'Match not found' });
+  }
+
+  let sinceSeq = 0;
+  if (req.query.since !== undefined) {
+    const parsed = Number(req.query.since);
+    if (!Number.isInteger(parsed) || parsed < 0) {
+      return res.status(400).json({ error: 'since must be a non-negative integer' });
+    }
+    sinceSeq = parsed;
+  }
 
   const balls = await Ball.find({
     matchId: req.params.id,
@@ -30,7 +41,7 @@ router.get('/:id/balls', async (req, res) => {
     .sort({ seq: 1 })
     .lean();
 
-  res.json({ balls });
+  return res.json({ balls });
 });
 
 router.post('/:id/simulate', requireAuth, requireAdmin, async (req, res) => {

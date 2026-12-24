@@ -7,6 +7,7 @@ import { connectDB } from '../src/config/db.js';
 import { createApp } from '../src/app.js';
 import { ensureDemoMatch } from '../src/services/simulator.js';
 import { resetChatRateLimits } from '../src/routes/chat.js';
+import { resetAllRateLimits } from '../src/middleware/rateLimit.js';
 
 let server;
 let baseUrl;
@@ -132,7 +133,8 @@ test('API contract tests', async (t) => {
     assert.equal(limited.status, 429);
   });
 
-  await t.test('POST /api/matches/demo/ask returns grounded answer', async () => {
+  await t.test('POST /api/matches/demo/ask handles rephrased and refuses unsupported questions', async () => {
+    resetAllRateLimits();
     const res = await api('/api/matches/demo/ask', {
       method: 'POST',
       body: { question: 'What is the score?' },
@@ -140,5 +142,64 @@ test('API contract tests', async (t) => {
     assert.equal(res.status, 200);
     assert.equal(typeof res.data.answer, 'string');
     assert.ok(res.data.answer.length > 0);
+
+    const rephrased = await api('/api/matches/demo/ask', {
+      method: 'POST',
+      body: { question: 'Who has scored the most runs so far?' },
+    });
+    assert.equal(rephrased.status, 200);
+    assert.equal(typeof rephrased.data.answer, 'string');
+
+    const unsupported = await api('/api/matches/demo/ask', {
+      method: 'POST',
+      body: { question: 'What is the weather forecast tomorrow?' },
+    });
+    assert.equal(unsupported.status, 200);
+    assert.match(unsupported.data.answer, /only answer questions/i);
+  });
+
+  await t.test('Unknown match id returns 404 and invalid input returns 400', async () => {
+    const balls404 = await api('/api/matches/nonexistent-match/balls?since=0');
+    assert.equal(balls404.status, 404);
+
+    const lb404 = await api('/api/matches/nonexistent-match/leaderboard');
+    assert.equal(lb404.status, 404);
+
+    const chat404 = await api('/api/matches/nonexistent-match/chat');
+    assert.equal(chat404.status, 404);
+
+    const ask404 = await api('/api/matches/nonexistent-match/ask', {
+      method: 'POST',
+      body: { question: 'What is the score?' },
+    });
+    assert.equal(ask404.status, 404);
+
+    const badSince = await api('/api/matches/demo/balls?since=-1');
+    assert.equal(badSince.status, 400);
+
+    const badSignup = await api('/api/auth/signup', {
+      method: 'POST',
+      body: { email: 'not-an-email', password: '123', name: '' },
+    });
+    assert.equal(badSignup.status, 400);
+  });
+
+  await t.test('Push endpoints return VAPID config and accept subscription', async () => {
+    const keyRes = await api('/api/push/vapid-public-key');
+    assert.equal(keyRes.status, 200);
+    assert.ok('publicKey' in keyRes.data);
+
+    const subRes = await api('/api/push/subscribe', {
+      method: 'POST',
+      body: {
+        matchId: 'demo',
+        subscription: {
+          endpoint: `https://push.example.com/sub/${Date.now()}`,
+          keys: { p256dh: 'test-p256dh', auth: 'test-auth' },
+        },
+      },
+    });
+    assert.equal(subRes.status, 201);
+    assert.deepEqual(subRes.data, { ok: true });
   });
 });

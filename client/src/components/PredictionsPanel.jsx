@@ -27,6 +27,7 @@ export default function PredictionsPanel({
   const nextOver = !over1Started && legalBalls === 0 ? 1 : currentOver + 1;
   const oversLimit = match?.oversLimit || 5;
   const canPredict = nextOver <= oversLimit;
+  const ballsRemaining = nextOver === 1 ? 0 : 6 - (legalBalls % 6);
 
   const existingForNext = predictions.find(
     (p) =>
@@ -66,6 +67,13 @@ export default function PredictionsPanel({
           <>
             <p className="muted">
               Innings {currentInnings} • Over {nextOver} (10 pts exact, 3 pts neighbouring)
+            </p>
+            <p className="lock-status">
+              {existingForNext
+                ? `Locked for Over ${nextOver}`
+                : ballsRemaining > 0
+                ? `Locks at first delivery of Over ${nextOver} (${ballsRemaining} ball${ballsRemaining === 1 ? '' : 's'} left)`
+                : 'Open until first delivery of Over 1'}
             </p>
             <div className="bucket-grid">
               {BUCKETS.map((bucket) => (

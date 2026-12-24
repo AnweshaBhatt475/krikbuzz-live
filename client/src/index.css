@@ -471,3 +471,80 @@ input {
   font-size: 0.88rem;
   margin: 0.4rem 0 0;
 }
+
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.btn-sm {
+  padding: 0.35rem 0.65rem;
+  font-size: 0.82rem;
+}
+
+.status-pills {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.ws-offline {
+  background: #7f1d1d;
+  color: #fecaca;
+  border-color: #dc2626;
+}
+
+.this-over {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border);
+}
+
+.this-over-label {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.this-over-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.ball-item-wicket {
+  border-left: 3px solid #ef4444;
+  padding-left: 0.6rem;
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.ball-item-boundary {
+  border-left: 3px solid #3b82f6;
+  padding-left: 0.6rem;
+  background: rgba(59, 130, 246, 0.06);
+}
+
+.lock-status {
+  font-size: 0.84rem;
+  color: var(--warning);
+  margin: 0.25rem 0 0;
+}
+
+.innings-summary {
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border-left: 3px solid var(--accent);
+  font-size: 0.88rem;
+}
+
+.innings-summary ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+}

@@ -1,6 +1,7 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { Ball } from '../models/Ball.js';
 import { matchEvents } from '../services/simulator.js';
+import { publishToRedis } from '../services/redis.js';
 
 const HEARTBEAT_INTERVAL_MS = 30000;
 const MAX_BUFFERED_BYTES = 1024 * 1024;
@@ -47,7 +48,11 @@ export function hasConnectedClients(matchId) {
   return Boolean(clients && clients.size > 0);
 }
 
-export function broadcastToMatch(matchId, messageObj) {
+export function broadcastLocalToMatch(matchId, messageObj) {
+  if (messageObj?.type === 'ball') {
+    broadcastLocalBall(messageObj);
+    return;
+  }
   const clients = matchClients.get(matchId);
   if (!clients || clients.size === 0) {
     return;
@@ -60,7 +65,12 @@ export function broadcastToMatch(matchId, messageObj) {
   }
 }
 
-function broadcastBall(ball) {
+export function broadcastToMatch(matchId, messageObj) {
+  broadcastLocalToMatch(matchId, messageObj);
+  publishToRedis(matchId, messageObj);
+}
+
+function broadcastLocalBall(ball) {
   const clients = matchClients.get(ball.matchId);
   if (!clients || clients.size === 0) {
     return;
@@ -79,6 +89,11 @@ function broadcastBall(ball) {
       }
     }
   }
+}
+
+function broadcastBall(ball) {
+  broadcastLocalBall(ball);
+  publishToRedis(ball.matchId, { type: 'ball', ...ball });
 }
 
 let eventsRegistered = false;

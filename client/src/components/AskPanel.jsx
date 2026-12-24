@@ -8,13 +8,19 @@ const QUICK_QUESTIONS = [
   'What happened in the last over?',
 ];
 
+const SpeechRecognitionCtor =
+  typeof window !== 'undefined'
+    ? window.SpeechRecognition || window.webkitSpeechRecognition
+    : null;
+
 export default function AskPanel({ matchId }) {
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
   const [loading, setLoading] = useState(false);
+  const [listening, setListening] = useState(false);
   const [error, setError] = useState('');
 
-  async function submitQuestion(qText) {
+  async function submitQuestion(qText, speak = false) {
     const trimmed = qText.trim();
     if (!trimmed) return;
     setError('');
@@ -25,6 +31,10 @@ export default function AskPanel({ matchId }) {
         body: { question: trimmed },
       });
       setAnswer(data.answer);
+      if (speak && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(new SpeechSynthesisUtterance(data.answer));
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -35,6 +45,32 @@ export default function AskPanel({ matchId }) {
   function handleSubmit(e) {
     e.preventDefault();
     submitQuestion(question);
+  }
+
+  function handleVoiceAsk() {
+    if (!SpeechRecognitionCtor || listening) return;
+    setError('');
+    const recognition = new SpeechRecognitionCtor();
+    recognition.lang = 'en-US';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    setListening(true);
+    recognition.onresult = (event) => {
+      const transcript = event.results?.[0]?.[0]?.transcript || '';
+      if (transcript) {
+        setQuestion(transcript);
+        submitQuestion(transcript, true);
+      }
+    };
+    recognition.onerror = () => {
+      setError('Could not capture voice question.');
+      setListening(false);
+    };
+    recognition.onend = () => {
+      setListening(false);
+    };
+    recognition.start();
   }
 
   return (
@@ -72,6 +108,17 @@ export default function AskPanel({ matchId }) {
         <button type="submit" className="btn btn-primary" disabled={loading || !question.trim()}>
           {loading ? 'Asking...' : 'Ask'}
         </button>
+        {SpeechRecognitionCtor && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={handleVoiceAsk}
+            disabled={loading || listening}
+            aria-label="Ask by voice"
+          >
+            {listening ? 'Listening...' : 'Voice'}
+          </button>
+        )}
       </form>
 
       {error && (

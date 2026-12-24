@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
+import { Match } from '../models/Match.js';
 import { Prediction } from '../models/Prediction.js';
 import { getLeaderboard, placePrediction } from '../services/predictions.js';
 
@@ -30,8 +31,12 @@ router.get('/predictions', requireAuth, async (req, res) => {
 });
 
 router.get('/leaderboard', async (req, res) => {
+  const exists = await Match.exists({ matchId: req.params.id });
+  if (!exists) {
+    return res.status(404).json({ error: 'Match not found' });
+  }
   const leaderboard = await getLeaderboard(req.params.id);
-  res.json({ leaderboard });
+  return res.json({ leaderboard });
 });
 
 export default router;

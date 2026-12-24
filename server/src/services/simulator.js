@@ -4,6 +4,7 @@ import { Ball } from '../models/Ball.js';
 import { Prediction } from '../models/Prediction.js';
 import { ChatMessage } from '../models/ChatMessage.js';
 import { calcRunRate, formatOvers, isLegalDelivery } from './scoring.js';
+import { isSimulatorLeader } from './redis.js';
 
 export const matchEvents = new EventEmitter();
 
@@ -288,7 +289,7 @@ export async function startDemoSimulator() {
   await ensureDemoMatch();
 
   demoTimer = setInterval(async () => {
-    if (isTicking) {
+    if (isTicking || !isSimulatorLeader()) {
       return;
     }
     isTicking = true;

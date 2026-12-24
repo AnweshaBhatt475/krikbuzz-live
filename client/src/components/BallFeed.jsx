@@ -39,8 +39,13 @@ export default function BallFeed({ balls, loading, error }) {
         <ul className="ball-list">
           {ordered.map((ball) => {
             const badge = getBallBadge(ball);
+            const highlightClass = ball.isWicket
+              ? 'ball-item-wicket'
+              : ball.batterRuns === 4 || ball.batterRuns === 6
+              ? 'ball-item-boundary'
+              : '';
             return (
-              <li key={ball.seq} className="ball-item">
+              <li key={ball.seq} className={`ball-item ${highlightClass}`}>
                 <div className="ball-row">
                   <span className="ball-over">
                     Inn {ball.innings} • {ball.over - 1}.{ball.ballInOver}

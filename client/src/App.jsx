@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest, getWsUrl } from './api';
 import AuthBar from './components/AuthBar';
+import PushButton from './components/PushButton';
 import Scoreboard from './components/Scoreboard';
 import BallFeed from './components/BallFeed';
 import PredictionsPanel from './components/PredictionsPanel';
@@ -41,6 +42,10 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [wsStatus, setWsStatus] = useState('connecting');
+  const [isOffline, setIsOffline] = useState(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+  const [summary, setSummary] = useState(null);
 
   const lastSeqRef = useRef(0);
   const wsRef = useRef(null);
@@ -92,6 +97,29 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (match) {
+      localStorage.setItem('krikbuzz_offline_match', JSON.stringify(match));
+    }
+  }, [match]);
+
+  useEffect(() => {
+    if (balls.length > 0) {
+      localStorage.setItem('krikbuzz_offline_balls', JSON.stringify(balls.slice(-30)));
+    }
+  }, [balls]);
+
+  useEffect(() => {
     let cancelled = false;
 
     async function loadInitial() {
@@ -119,6 +147,14 @@ export default function App() {
         setChatMessages(chatRes.messages || []);
       } catch (err) {
         if (!cancelled) {
+          try {
+            const cachedMatch = localStorage.getItem('krikbuzz_offline_match');
+            const cachedBalls = localStorage.getItem('krikbuzz_offline_balls');
+            if (cachedMatch) setMatch(JSON.parse(cachedMatch));
+            if (cachedBalls) setBalls(JSON.parse(cachedBalls));
+          } catch {
+            // ignore cache parse errors
+          }
           setError(err.message);
         }
       } finally {
@@ -197,6 +233,8 @@ export default function App() {
             if (prev.some((m) => m.id === msg.message.id)) return prev;
             return [...prev, msg.message].slice(-50);
           });
+        } else if (msg.type === 'innings_summary') {
+          setSummary({ innings: msg.innings, highlights: msg.highlights || [] });
         }
       };
 
@@ -243,11 +281,21 @@ export default function App() {
           <span className="brand-dot" aria-hidden="true" />
           <h1>Krikbuzz Live</h1>
         </div>
-        <AuthBar user={user} onAuth={handleAuth} onLogout={handleLogout} />
+        <div className="header-actions">
+          <PushButton matchId={MATCH_ID} />
+          <AuthBar user={user} onAuth={handleAuth} onLogout={handleLogout} />
+        </div>
       </header>
 
       <main className="main-content">
-        <Scoreboard match={match} wsStatus={wsStatus} loading={loading} />
+        <Scoreboard
+          match={match}
+          balls={balls}
+          wsStatus={wsStatus}
+          isOffline={isOffline}
+          loading={loading}
+          summary={summary}
+        />
 
         <nav className="tab-bar" role="tablist" aria-label="Match sections">
           {TABS.map((tab, idx) => (

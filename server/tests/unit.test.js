@@ -9,6 +9,8 @@ import {
 import { bucketForRuns, scorePrediction } from '../src/services/predictions.js';
 import { checkWordList } from '../src/services/moderation.js';
 import { buildTemplateCommentary } from '../src/services/commentary.js';
+import { buildTemplateHighlights } from '../src/services/summary.js';
+import { isSimulatorLeader } from '../src/services/redis.js';
 
 test('isLegalDelivery treats wide and noball as illegal', () => {
   assert.equal(isLegalDelivery('none'), true);
@@ -73,4 +75,27 @@ test('buildTemplateCommentary formats wicket and boundary deliveries', () => {
     isWicket: false,
   });
   assert.match(line, /0\.4 M\. Starc to V\. Kohli: FOUR!/);
+});
+
+test('buildTemplateHighlights produces 3 grounded summary lines', () => {
+  const lines = buildTemplateHighlights({
+    innings: 1,
+    runs: 54,
+    wickets: 2,
+    overs: '5.0',
+    runRate: 10.8,
+    fours: 5,
+    sixes: 2,
+    extras: 3,
+    topScorer: { name: 'V. Kohli', runs: 28, balls: 14 },
+    bestBowler: { name: 'M. Starc', wickets: 2, runs: 16 },
+  });
+  assert.equal(lines.length, 3);
+  assert.match(lines[0], /54\/2/);
+  assert.match(lines[1], /V\. Kohli/);
+  assert.match(lines[2], /M\. Starc/);
+});
+
+test('isSimulatorLeader defaults to true when REDIS_URL is not set', () => {
+  assert.equal(isSimulatorLeader(), true);
 });

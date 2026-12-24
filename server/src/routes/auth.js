@@ -3,8 +3,16 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
 import { env } from '../config/env.js';
+import { createRateLimiter } from '../middleware/rateLimit.js';
 
 const router = Router();
+const loginLimiter = createRateLimiter({
+  windowMs: 60000,
+  max: 15,
+  message: 'Too many login attempts, please try again later',
+});
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function formatUser(user) {
   return {
@@ -40,6 +48,10 @@ router.post('/signup', async (req, res) => {
     return res.status(400).json({ error: 'email, password, and name are required' });
   }
 
+  if (!EMAIL_REGEX.test(email)) {
+    return res.status(400).json({ error: 'Invalid email format' });
+  }
+
   if (password.length < 6) {
     return res.status(400).json({ error: 'password must be at least 6 characters' });
   }
@@ -61,7 +73,7 @@ router.post('/signup', async (req, res) => {
   return res.status(201).json({ token, user: formatUser(user) });
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', loginLimiter, async (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
 

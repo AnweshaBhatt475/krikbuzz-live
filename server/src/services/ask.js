@@ -14,24 +14,51 @@ const SUPPORTED_INTENTS = [
 
 function classifyByKeywords(question) {
   const q = question.toLowerCase();
-  if (q.includes('top scorer') || q.includes('most runs') || q.includes('highest scorer')) {
+  if (
+    q.includes('top scorer') ||
+    q.includes('most runs') ||
+    q.includes('highest scorer') ||
+    q.includes('leading run') ||
+    q.includes('scored the most') ||
+    q.includes('best batter') ||
+    q.includes('best batsman')
+  ) {
     return { intent: 'top_scorer', player: null };
   }
-  if (q.includes('best bowler') || q.includes('most wickets') || q.includes('top bowler')) {
+  if (
+    q.includes('best bowler') ||
+    q.includes('most wickets') ||
+    q.includes('top bowler') ||
+    q.includes('leading wicket') ||
+    q.includes('took the most wickets')
+  ) {
     return { intent: 'best_bowler', player: null };
   }
-  if (q.includes('last over') || q.includes('previous over') || q.includes('recent over')) {
+  if (
+    q.includes('last over') ||
+    q.includes('previous over') ||
+    q.includes('recent over') ||
+    q.includes('latest over')
+  ) {
     return { intent: 'last_over', player: null };
   }
-  if (q.includes('wicket')) {
+  if (q.includes('wicket') || q.includes('dismissed') || q.includes('who got out')) {
     return { intent: 'wickets', player: null };
   }
-  if (q.includes('score') || q.includes('target') || q.includes('run rate')) {
-    return { intent: 'score', player: null };
-  }
-  const playerMatch = question.match(/(?:how many runs|runs (?:did|has|by)|score of)\s+([a-z.\s]+?)(?:\?|$)/i);
+  const playerMatch = question.match(
+    /(?:how many runs (?:did|has)|runs (?:did|has|by)|score of)\s+([a-z.\s]+?)(?:\?|$)/i
+  );
   if (playerMatch && playerMatch[1]) {
     return { intent: 'player_runs', player: playerMatch[1].trim() };
+  }
+  if (
+    q.includes('score') ||
+    q.includes('target') ||
+    q.includes('run rate') ||
+    q.includes('crr') ||
+    q.includes('total runs')
+  ) {
+    return { intent: 'score', player: null };
   }
   return { intent: 'unsupported', player: null };
 }

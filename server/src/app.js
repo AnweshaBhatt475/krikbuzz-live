@@ -7,6 +7,7 @@ import matchesRouter from './routes/matches.js';
 import predictionsRouter from './routes/predictions.js';
 import chatRouter from './routes/chat.js';
 import askRouter from './routes/ask.js';
+import pushRouter from './routes/push.js';
 
 export function createApp() {
   const app = express();
@@ -20,6 +21,7 @@ export function createApp() {
   app.use('/api/matches/:id', predictionsRouter);
   app.use('/api/matches/:id', chatRouter);
   app.use('/api/matches/:id', askRouter);
+  app.use('/api/push', pushRouter);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Not found' });
